@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PULSE: IoT Multi-Parameter Health Monitoring</title>
+<meta name="description" content="PULSE is an ESP32 based IoT system that streams heart rate, SpO2, temperature and ECG to a live 3D dashboard with instant alerts.">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#030a10">
+<style>
+:root{--bg:#030a10;--c:#22f0ff;--g:#3dffa0;--r:#ff3d6e;--t:#e8f6ff;--m:#85a6ba;--card:rgba(9,26,38,.58)}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--t);font-family:'Space Grotesk','Noto Sans Devanagari',system-ui,sans-serif;overflow-x:hidden;line-height:1.5}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+nav{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:14px 5vw;backdrop-filter:blur(12px);background:linear-gradient(#030a10dd,#030a1000)}
+.logo{font-weight:700;letter-spacing:.35em;color:var(--c);text-shadow:0 0 18px var(--c)}
+nav a{color:var(--m);text-decoration:none;margin-left:24px;font-size:15px}
+nav a:hover,nav a:focus-visible{color:var(--g);outline:none}
+main{position:relative;z-index:1}
+section{min-height:100vh;padding:110px 6vw 70px}
+.hero{display:flex;flex-direction:column;justify-content:center;max-width:680px}
+h1{font-size:clamp(64px,13vw,170px);line-height:.9;font-weight:700;letter-spacing:.04em;background:linear-gradient(100deg,#fff 10%,var(--c) 50%,var(--g));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 30px #22f0ff55)}
+.sub{font-size:clamp(18px,2.2vw,26px);margin:22px 0 30px;color:var(--t);max-width:30ch}
+.live{display:flex;align-items:baseline;gap:12px;margin-bottom:30px;color:var(--m)}
+.live b{font-size:56px;color:var(--r);text-shadow:0 0 24px var(--r);font-weight:700;min-width:2.2ch}
+.btns{display:flex;gap:14px;flex-wrap:wrap}
+.btn{padding:13px 26px;border-radius:40px;border:1px solid var(--c);color:var(--c);background:#22f0ff14;text-decoration:none;font:inherit;font-weight:500;cursor:pointer;transition:.25s}
+.btn:hover,.btn:focus-visible{background:var(--c);color:#02121a;box-shadow:0 0 28px var(--c);outline:none}
+.btn.alt{border-color:var(--g);color:var(--g);background:#3dffa014}
+.btn.alt:hover{background:var(--g);box-shadow:0 0 28px var(--g)}
+h2{font-size:clamp(32px,5vw,58px);margin-bottom:10px}
+.lead{color:var(--m);max-width:60ch;margin-bottom:34px}
+.card{background:var(--card);border:1px solid #22f0ff2e;border-radius:22px;padding:22px;backdrop-filter:blur(14px);transition:transform .15s ease-out,box-shadow .3s;transform-style:preserve-3d}
+.tilt:hover{box-shadow:0 20px 60px #22f0ff22,0 0 0 1px #22f0ff66}
+.status{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.pill{display:flex;align-items:center;gap:10px;padding:9px 18px;border-radius:30px;background:var(--card);border:1px solid #ffffff22}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--r);box-shadow:0 0 12px var(--r)}
+.on .dot{background:var(--g);box-shadow:0 0 14px var(--g);animation:bl 1.4s infinite}
+@keyframes bl{50%{opacity:.35}}
+.g4{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin-bottom:18px}
+.card label{color:var(--m);font-size:15px;display:block}
+.card .v{font-size:50px;font-weight:700;line-height:1.1;margin-top:4px}
+.card .v i{font-size:17px;font-style:normal;color:var(--m);margin-left:6px;font-weight:400}
+canvas.sp{width:100%;height:50px;margin-top:8px;display:block}
+.bar{height:10px;border-radius:6px;background:#ffffff14;margin-top:20px;overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--r),var(--g));transition:width .8s}
+#ecg{width:100%;height:230px;display:block;border-radius:14px;background:#02080dcc}
+.note{color:var(--m);font-size:13px;margin-top:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.th{display:grid;grid-template-columns:1fr 90px;gap:10px 14px;align-items:center;margin-top:12px}
+.th input{background:#02080d;border:1px solid #22f0ff44;border-radius:10px;color:var(--t);padding:8px 10px;font:inherit;width:100%}
+.th input:focus-visible{outline:2px solid var(--c)}
+#al{list-style:none;padding:0;margin-top:12px;max-height:260px;overflow:auto}
+#al li{padding:10px 14px;border-left:3px solid var(--r);background:#ff3d6e14;border-radius:8px;margin-bottom:8px;font-size:15px}
+#al li small{color:var(--m);display:block}
+#ban{position:fixed;top:70px;left:50%;transform:translate(-50%,-160%);z-index:9;background:#ff3d6ef0;color:#fff;padding:16px 30px;border-radius:16px;font-weight:700;box-shadow:0 0 60px #ff3d6e;transition:.5s;text-align:center}
+#ban.show{transform:translate(-50%,0)}
+.flow{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:20px}
+.node{text-align:center;width:150px;padding:22px 10px}
+.node em{font-style:normal;font-size:38px;display:block}
+.node small{color:var(--m)}
+.link{width:56px;height:3px;background:repeating-linear-gradient(90deg,var(--c) 0 8px,transparent 8px 16px);background-size:16px 3px;animation:mv .7s linear infinite}
+@keyframes mv{to{background-position:16px 0}}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;perspective:900px}
+.parts h3{color:var(--g);margin-bottom:6px}
+.parts p{color:var(--m);font-size:15px}
+#pw{position:relative}
+#pc{width:100%;height:540px;display:block;cursor:grab;touch-action:pan-y;border-radius:14px}
+.lab{position:absolute;transform:translate(-50%,-100%);padding:3px 10px;border-radius:12px;background:#02121acc;border:1px solid var(--c);font-size:12px;color:var(--c);pointer-events:none;white-space:nowrap}
+#pre{position:fixed;inset:0;z-index:99;background:#030a10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--c);letter-spacing:.5em;font-size:30px;transition:opacity .8s}
+#lang{background:#02121acc;color:var(--c);border:1px solid var(--c);border-radius:20px;padding:4px 8px;margin-left:18px;font:inherit;font-size:13px}
+#hc{width:100%;height:300px;display:block;border-radius:14px}
+.hs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}
+.tabs{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}.btn.on{background:var(--c);color:#02121a}
+#qr{margin:12px auto 0;width:108px;padding:6px;background:#fff;border-radius:8px}
+footer{position:relative;z-index:1;padding:50px 6vw;color:var(--m);font-size:14px;text-align:center;border-top:1px solid #22f0ff22;background:#030a10cc}
+@media(max-width:800px){.two{grid-template-columns:1fr}.link{width:3px;height:30px;background-size:3px 16px}.flow{flex-direction:column}nav a{margin-left:14px;font-size:13px}.hero{max-width:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<div id="pre">PULSE<svg width="260" height="60" viewBox="0 0 260 60"><polyline points="0,30 70,30 85,30 95,8 108,52 120,30 260,30" fill="none" stroke="#3dffa0" stroke-width="3" stroke-dasharray="300"><animate attributeName="stroke-dashoffset" from="300" to="-300" dur="1.4s" repeatCount="indefinite"/></polyline></svg></div>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div id="ban" role="alert"></div>
+<nav><span class="logo">PULSE</span><div><a href="#live">Live</a><a href="#hist">History</a><a href="#how">How it works</a><a href="#proto">Prototype</a><a href="#parts">Hardware</a><select id="lang" aria-label="Language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option></select><button class="btn" id="snd" style="padding:4px 12px;margin-left:10px" aria-label="Heartbeat sound">🔇</button></div></nav>
+<main>
+<section class="hero" id="top">
+<h1>PULSE</h1>
+<p class="sub">Your heartbeat, streamed live from an ESP32 to the cloud.</p>
+<div class="live"><b id="hb">--</b><span>beats per minute, right now</span></div>
+<div class="btns"><a class="btn" href="#live">Open live dashboard</a><a class="btn alt" href="#how">See how it works</a></div>
+</section>
+
+<section id="live">
+<h2>Live dashboard</h2>
+<p class="lead">Heart rate, SpO₂, and temperature arrive from the ESP32 through ThingSpeak and refresh every 15 seconds.</p>
+<div class="status"><div class="pill" id="pill"><span class="dot"></span><span id="stx">Connecting…</span></div>
+<button class="btn alt" id="demoBtn">Demo mode: off</button><button class="btn" id="testBtn">Test alert</button><button class="btn" data-s="t">Simulate fever</button><button class="btn" data-s="sp">Low oxygen</button><button class="btn" data-s="hr">Fast heartbeat</button></div>
+<div class="g4">
+<div class="card tilt"><label>Heart rate</label><div class="v"><span id="hr">--</span><i>bpm</i></div><canvas class="sp" id="s1" width="260" height="50"></canvas></div>
+<div class="card tilt"><label>Blood oxygen (SpO₂)</label><div class="v"><span id="sp">--</span><i>%</i></div><canvas class="sp" id="s2" width="260" height="50"></canvas></div>
+<div class="card tilt"><label>Body temperature</label><div class="v"><span id="tp">--</span><i>°C</i></div><canvas class="sp" id="s3" width="260" height="50"></canvas></div>
+<div class="card tilt"><label>Health score</label><div class="v"><span id="sc">--</span><i id="sl">of 100</i></div><div class="bar"><span id="bar"></span></div></div>
+</div>
+<div class="card"><label>ECG monitor</label><canvas id="ecg"></canvas>
+<p class="note" id="enote">The trace is generated in your browser and locked to the live heart rate, because ThingSpeak updates too slowly for a raw ECG stream.</p></div>
+<div class="two">
+<div class="card"><label>Alert limits</label>
+<div class="th"><span>Heart rate above (bpm)</span><input type="number" id="hrHi"><span>Heart rate below (bpm)</span><input type="number" id="hrLo"><span>SpO₂ below (%)</span><input type="number" id="spo2Lo"><span>Temperature above (°C)</span><input type="number" id="tHi"></div>
+<p class="note">Limits are saved in this browser.</p></div>
+<div class="card"><label>Alert history</label><ul id="al"><li style="border-color:var(--g);background:#3dffa014">No alerts yet. Everything looks normal.</li></ul></div>
+</div>
+</section>
+
+<section id="hist" style="min-height:auto">
+<h2>History and report</h2>
+<p class="lead">Averages from your ThingSpeak channel, with the lowest, highest, and average values.</p>
+<div class="tabs"><button class="btn on" id="h1">24 hours</button><button class="btn" id="h7">7 days</button><button class="btn alt" id="pdfBtn">Download report</button></div>
+<div class="card"><canvas id="hc"></canvas></div><div class="hs" id="hs"></div>
+</section>
+
+<section id="how">
+<h2>How it works</h2>
+<p class="lead">Four sensors feed one ESP32. It sends each reading over Wi-Fi to the cloud, and this page reads it back in real time.</p>
+<div class="flow">
+<div class="card node tilt"><em>🩺</em>Sensors<br><small>ECG, pulse, temperature, motion</small></div><div class="link"></div>
+<div class="card node tilt"><em>📡</em>ESP32<br><small>Reads and sends over Wi-Fi</small></div><div class="link"></div>
+<div class="card node tilt"><em>☁️</em>ThingSpeak<br><small>Cloud channel 3579817</small></div><div class="link"></div>
+<div class="card node tilt"><em>📊</em>PULSE<br><small>Live dashboard</small></div><div class="link"></div>
+<div class="card node tilt"><em>🚨</em>Alerts<br><small>Banner, sound, history</small></div>
+</div>
+</section>
+
+<section id="proto">
+<h2>The real prototype, in 3D</h2>
+<p class="lead">A 3D model of our breadboard build. Drag to rotate it. The small OLED shows the same live readings as the dashboard.</p>
+<div class="card" id="pw"><canvas id="pc"></canvas></div>
+</section>
+
+<section id="parts">
+<h2>The hardware</h2>
+<p class="lead">Everything runs on a 3.3 V breadboard build, powered over USB.</p>
+<div class="parts">
+<div class="card tilt"><h3>ESP32 DevKit</h3><p>Dual-core Wi-Fi microcontroller that reads every sensor and uploads to ThingSpeak.</p></div>
+<div class="card tilt"><h3>AD8232 ECG sensor</h3><p>Single-lead ECG front end that picks up the heart's electrical signal.</p></div>
+<div class="card tilt"><h3>MAX30102</h3><p>Optical sensor that measures heart rate and blood oxygen from your fingertip.</p></div>
+<div class="card tilt"><h3>DS18B20</h3><p>Digital probe for accurate body temperature.</p></div>
+<div class="card tilt"><h3>MPU6050</h3><p>Motion sensor that tracks activity and sudden falls.</p></div>
+<div class="card tilt"><h3>OLED, buzzer, LEDs</h3><p>Local readout and an alarm on the device itself, even without Wi-Fi.</p></div>
+</div>
+</section>
+</main>
+<footer>PULSE is a student engineering project for monitoring and education. It is not a certified medical device and must not replace professional medical advice.<p class="note" style="margin-top:18px">Scan to open on your phone</p><div id="qr"></div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),CH=3579817;
+let lr=false,rtOn=0,rq=[],AC,scn=null,scnT=0,lm="",lt2=0,cur={},demo=false,bpm=60,online=false,last=0,hist={hr:[],sp:[],t:[]},seen=new Set();
+const DEF={hrHi:120,hrLo:50,spo2Lo:92,tHi:38};let TH={...DEF};
+try{TH={...DEF,...JSON.parse(localStorage.getItem('pulseTH')||'{}')}}catch(e){}
+Object.keys(TH).forEach(k=>{const e=$(k);e.value=TH[k];e.onchange=()=>{TH[k]=+e.value;try{localStorage.setItem('pulseTH',JSON.stringify(TH))}catch(x){}}});
+const num=v=>{v=parseFloat(v);return isFinite(v)?v:NaN},fmt=(v,d)=>isNaN(v)?'--':v.toFixed(d);
+function spark(id,a,col){const c=$(id),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);if(a.length<2)return;
+const mn=Math.min(...a),mx=Math.max(...a),r=(mx-mn)||1;x.beginPath();a.forEach((v,i)=>{const px=i/(a.length-1)*c.width,py=c.height-4-(v-mn)/r*(c.height-8);i?x.lineTo(px,py):x.moveTo(px,py)});
+x.strokeStyle=col;x.lineWidth=2;x.shadowColor=col;x.shadowBlur=8;x.stroke()}
+function apply(d){
+ cur=d;last=d.time;online=Date.now()-d.time<120000;
+ if(demo){[['hr',d.hr],['sp',d.sp],['t',d.t]].forEach(([k,v])=>{hist[k].push(v);if(hist[k].length>40)hist[k].shift()})}
+ $('hr').textContent=fmt(d.hr,0);$('sp').textContent=fmt(d.sp,0);$('tp').textContent=fmt(d.t,1);
+ $('hb').textContent=fmt(d.hr,0);
+ bpm=online&&d.hr>30&&d.hr<220?d.hr:60;
+ spark('s1',hist.hr,'#ff3d6e');spark('s2',hist.sp,'#22f0ff');spark('s3',hist.t,'#3dffa0');
+ let s=100;if(d.hr>100||d.hr<55)s-=Math.min(30,Math.abs(d.hr>100?d.hr-100:55-d.hr));if(d.sp<95)s-=(95-d.sp)*5;if(d.t>37.5)s-=(d.t-37.5)*15;
+ s=isNaN(s)?NaN:Math.max(0,Math.round(s));$('sc').textContent=isNaN(s)?'--':s;$('bar').style.width=(isNaN(s)?0:s)+'%';
+ $('sl').textContent=isNaN(s)?'of 100':s>=80?'Normal':s>=55?'Warning':'Critical';
+ check(d);tick()}
+function tick(){const p=$('pill');if(!last){$('stx').textContent='Waiting for data…';return}
+ const a=Math.round((Date.now()-last)/1000);p.classList.toggle('on',online);
+ $('stx').textContent=online?'ESP32 online, updated '+(a<60?a+' s':Math.round(a/60)+' min')+' ago':'ESP32 offline, last seen '+(a<3600?Math.round(a/60)+' min':Math.round(a/3600)+' h')+' ago';
+ if(!online)bpm=60}
+function status(m){$('stx').textContent=m;$('pill').classList.remove('on')}
+async function poll(){
+ if(demo){const k=Date.now()/1000,o=scn&&Date.now()<scnT?scn:'';apply({hr:o=='hr'?146+Math.random()*4:74+9*Math.sin(k/7)+Math.random()*2,sp:o=='sp'?86+Math.random():97+Math.sin(k/11),t:o=='t'?39.2+Math.random()*.2:36.6+.2*Math.sin(k/17),time:Date.now(),id:'d'+(k|0)});return}
+ try{const j=await(await fetch(`https://api.thingspeak.com/channels/${CH}/feeds.json?results=40`)).json(),f=j.feeds||[];
+  hist={hr:[],sp:[],t:[]};f.forEach(x=>{const h=num(x.field1),s=num(x.field2),t=num(x.field3);if(!isNaN(h))hist.hr.push(h);if(!isNaN(s))hist.sp.push(s);if(!isNaN(t))hist.t.push(t)});
+  const l=f[f.length-1];if(!l)return status('No data in the channel yet');
+  apply({hr:num(l.field1),sp:num(l.field2),t:num(l.field3),time:new Date(l.created_at).getTime(),id:l.entry_id})}
+ catch(e){status('Cannot reach ThingSpeak. Check your connection.')}}
+function check(d){if(seen.has(d.id))return;seen.add(d.id);const a=[];
+ if(d.hr>TH.hrHi)a.push('High heart rate: '+d.hr.toFixed(0)+' bpm');if(d.hr<TH.hrLo)a.push('Low heart rate: '+d.hr.toFixed(0)+' bpm');
+ if(d.sp<TH.spo2Lo)a.push('Low SpO₂: '+d.sp.toFixed(0)+'%');if(d.t>TH.tHi)a.push('High temperature: '+d.t.toFixed(1)+' °C');
+ a.forEach(fire)}
+function fire(m){if(m===lm&&Date.now()-lt2<10000)return;lm=m;lt2=Date.now();const ul=$('al');if(ul.firstChild&&ul.firstChild.dataset&&!ul.firstChild.dataset.a)ul.innerHTML='';
+ ul.firstChild&&!ul.firstChild.dataset.a&&(ul.innerHTML='');
+ const li=document.createElement('li');li.dataset.a=1;li.innerHTML=m+'<small>'+new Date().toLocaleTimeString()+'</small>';ul.prepend(li);
+ const b=$('ban');b.textContent='⚠ '+m;b.classList.add('show');setTimeout(()=>b.classList.remove('show'),7000);beep()}
+function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.05;o.start();o.stop(a.currentTime+.4)}catch(e){}}
+$('testBtn').onclick=()=>fire('Test alert: simulated critical reading');
+$('demoBtn').onclick=()=>{demo=!demo;seen.clear();hist={hr:[],sp:[],t:[]};last=0;setT($('demoBtn'),'Demo mode: '+(demo?'on':'off'));poll()};
+poll();setInterval(poll,15000);setInterval(()=>{if(demo)poll()},3000);setInterval(tick,1000);
+
+/* ECG */
+const ec=$('ecg'),ex=ec.getContext('2d');let buf=[],acc=0,ph=0,lt=performance.now();
+const gs=(p,c,w,a)=>a*Math.exp(-((p-c)**2)/(2*w*w)),wave=p=>gs(p,.18,.025,.12)+gs(p,.36,.008,-.12)+gs(p,.385,.012,1)+gs(p,.41,.009,-.25)+gs(p,.62,.045,.25);
+function rs(){ec.width=ec.clientWidth;ec.height=ec.clientHeight;buf=[]}rs();addEventListener('resize',rs);
+function ecgLoop(now){const real=Date.now()-rtOn<4000,W=ec.width,H=ec.height;if(real!==lr){lr=real;setT($('enote'),real?'Live ECG streaming from the sensor.':N0)}acc+=(now-lt)/1000*150;lt=now;
+ while(acc>=1){acc--;ph=(ph+bpm/60/150)%1;buf.push(real?(rq.length?rq.shift():(buf[buf.length-1]||0)):wave(ph)+(Math.random()-.5)*.02);if(buf.length>W)buf.shift()}
+ ex.clearRect(0,0,W,H);ex.strokeStyle='#22f0ff14';ex.lineWidth=1;ex.beginPath();for(let x=0;x<W;x+=30){ex.moveTo(x,0);ex.lineTo(x,H)}for(let y=0;y<H;y+=30){ex.moveTo(0,y);ex.lineTo(W,y)}ex.stroke();
+ ex.beginPath();buf.forEach((v,i)=>{const y=H*.72-v*H*.55;i?ex.lineTo(i,y):ex.moveTo(i,y)});ex.strokeStyle='#3dffa0';ex.lineWidth=2.5;ex.shadowColor='#3dffa0';ex.shadowBlur=14;ex.stroke();ex.shadowBlur=0;
+ requestAnimationFrame(ecgLoop)}requestAnimationFrame(ecgLoop);
+
+/* 3D scene */
+const R=new THREE.WebGLRenderer({canvas:$('bg'),antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,1,.1,100);cam.position.z=7;
+sc.add(new THREE.AmbientLight(0x446677,1.2));
+const L1=new THREE.PointLight(0x22f0ff,2.2,40);L1.position.set(4,3,6);sc.add(L1);
+const L2=new THREE.PointLight(0xff3d6e,2.4,40);L2.position.set(-5,-2,5);sc.add(L2);
+function rr(w,h,r,d,b){const q=new THREE.Shape();q.moveTo(-w/2+r,-h/2);q.lineTo(w/2-r,-h/2);q.quadraticCurveTo(w/2,-h/2,w/2,-h/2+r);q.lineTo(w/2,h/2-r);q.quadraticCurveTo(w/2,h/2,w/2-r,h/2);q.lineTo(-w/2+r,h/2);q.quadraticCurveTo(-w/2,h/2,-w/2,h/2-r);q.lineTo(-w/2,-h/2+r);q.quadraticCurveTo(-w/2,-h/2,-w/2+r,-h/2);const g=new THREE.ExtrudeGeometry(q,{depth:d,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:4,curveSegments:10});g.translate(0,0,-d/2);return g}
+const M=(c,o)=>new THREE.MeshPhongMaterial(Object.assign({color:c,shininess:90},o||{}));
+function tb(g,pts,c,r){const m=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>p.isVector3?p:new THREE.Vector3(p[0],p[1],p[2]))),40,r,8),M(c));g.add(m);return m}
+/* screen shared by the device and the prototype OLED */
+const sv=document.createElement('canvas');sv.width=256;sv.height=128;const sx=sv.getContext('2d'),stex=new THREE.CanvasTexture(sv);let sl=-9;
+function screenUpdate(t){if(t-sl<.4)return;sl=t;sx.fillStyle='#02121a';sx.fillRect(0,0,256,128);sx.fillStyle='#22f0ff';sx.font='bold 14px monospace';sx.fillText('PULSE HEALTH MONITOR',12,18);sx.fillRect(12,24,232,1);
+ sx.font='bold 26px monospace';sx.fillStyle='#ff6b8a';sx.fillText('HR   '+fmt(cur.hr,0),12,56);sx.fillStyle='#22f0ff';sx.fillText('SpO2 '+fmt(cur.sp,0)+'%',12,86);sx.fillStyle='#3dffa0';sx.fillText('Temp '+fmt(cur.t,1)+'C',12,116);
+ sx.fillStyle=online?'#3dffa0':'#ff3d6e';sx.beginPath();sx.arc(236,12,5,0,7);sx.fill();stex.needsUpdate=true}
+/* customer device */
+const heart=new THREE.Group();
+heart.add(new THREE.Mesh(rr(3.2,2.2,.35,.7,.12),M(0x141f2a,{specular:0x7799bb})));
+const bez=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.4),new THREE.MeshBasicMaterial({color:0x000000}));bez.position.set(0,.1,.475);heart.add(bez);
+const dsc=new THREE.Mesh(new THREE.PlaneGeometry(2.3,1.15),new THREE.MeshBasicMaterial({map:stex}));dsc.position.set(0,.1,.48);heart.add(dsc);
+const ledm=M(0x3dffa0,{emissive:0x3dffa0}),led=new THREE.Mesh(new THREE.BoxGeometry(2.4,.06,.02),ledm);led.position.set(0,-.82,.475);heart.add(led);
+const ringm=M(0xff3355,{emissive:0xff1133}),fr=new THREE.Mesh(new THREE.TorusGeometry(.34,.05,12,40),ringm);fr.rotation.x=Math.PI/2;fr.position.set(.85,1.24,0);heart.add(fr);
+const dish=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,.05,32),M(0x050709));dish.position.set(.85,1.23,0);heart.add(dish);
+const base=new THREE.Mesh(new THREE.BoxGeometry(2.5,.2,1.3),M(0x0a1016,{specular:0x335566}));base.position.y=-1.35;heart.add(base);
+tb(heart,[[1.6,-.5,0],[2.1,-.7,.3],[2.4,-1.3,.7],[2.1,-1.9,1]],0xdddddd,.035);tb(heart,[[1.6,-.7,0],[2.0,-1,.1],[2.1,-1.6,.5],[1.7,-2.1,.8]],0x222222,.035);
+[[2.1,-1.9,1],[1.7,-2.1,.8]].forEach(p=>{const d=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.04,20),M(0x3dffa0,{emissive:0x155530}));d.position.set(...p);heart.add(d)});
+const XP=[[bez,0,0,1.3],[dsc,0,0,1.35],[led,0,-.4,1.3],[fr,0,.9,0],[dish,0,.9,0],[base,0,-.9,0],[heart.children[0],0,0,-1.1]],bodyM=heart.children[0].material;bodyM.transparent=true;
+[[0x15191f,1.3,.7,-.4,.2],[0xc4162a,.5,.5,.85,.55],[0xc4162a,.7,.55,.4,-.45]].forEach(([c,w,h,x,y])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,.06),M(c));m.position.set(x,y,-.1);heart.add(m);XP.push([m,0,0,.35])});
+XP.forEach(a=>a.push(a[0].position.clone()));
+sc.add(heart);
+/* prototype scene */
+const pc=$('pc'),PR=new THREE.WebGLRenderer({canvas:pc,antialias:true,alpha:true}),ps=new THREE.Scene(),pcam=new THREE.PerspectiveCamera(45,1,.1,100);PR.setPixelRatio(Math.min(devicePixelRatio,2));
+ps.add(new THREE.AmbientLight(0x88aacc,1.3));const dl=new THREE.DirectionalLight(0xffffff,1.1);dl.position.set(4,8,5);ps.add(dl);
+const pg=new THREE.Group();ps.add(pg);const gr=new THREE.GridHelper(14,28,0x22f0ff,0x0b3a4a);gr.position.y=-.1;pg.add(gr);
+const bx=(w,h,d,c,x,y,z,o)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c,o));m.position.set(x,y,z);pg.add(m);return m};
+const bt=document.createElement('canvas');bt.width=512;bt.height=160;const bc=bt.getContext('2d');bc.fillStyle='#efefe8';bc.fillRect(0,0,512,160);bc.fillStyle='#6a6a66';for(let x=8;x<512;x+=10)for(let y=14;y<150;y+=10){if(y>60&&y<100)continue;bc.fillRect(x,y,3,3)}
+bx(5,.18,1.7,0xffffff,0,0,0,{map:new THREE.CanvasTexture(bt)});
+const esp=bx(1.6,.08,.75,0x15191f,-2.3,.15,-2.1,{specular:0x445566});bx(1.5,.1,.06,0xe8c020,-2.3,.22,-2.38);bx(1.5,.1,.06,0xe8c020,-2.3,.22,-1.82);bx(.3,.12,.24,0xc0c8d0,-3.05,.24,-2.1);bx(.5,.09,.4,0x888f99,-2.2,.22,-2.1);
+const oled=bx(.95,.06,.75,0x1c4fc0,-2.4,.15,2.2),osc=new THREE.Mesh(new THREE.PlaneGeometry(.8,.4),new THREE.MeshBasicMaterial({map:stex}));osc.rotation.x=-Math.PI/2;osc.position.set(-2.4,.2,2.2);pg.add(osc);
+const ecgb=bx(.8,.06,.8,0xc4162a,2.6,.15,-2,{emissive:0x300000}),m30=bx(.5,.06,.5,0xc4162a,2.9,.15,1.4,{emissive:0x300000}),mpu=bx(.45,.06,.6,0x6a2fa0,.2,.15,2.5);
+tb(pg,[[-3.05,.25,-2.1],[-4,.2,-2.6],[-4.8,.2,-3.5]],0x2266dd,.06);
+tb(pg,[[2.5,.15,.2],[3.1,.1,.9],[3.8,.1,.5],[4,.12,-.3]],0x111111,.05);
+const probe=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.9,16),M(0xb8c4cc,{specular:0xffffff}));probe.rotation.x=Math.PI/2;probe.position.set(4,.14,-.75);pg.add(probe);
+const cols=[0xff3030,0xffb020,0x20c060,0x3060ff,0xf0f0f0,0x8040c0,0xff8020,0x303030];
+[[esp,8],[ecgb,4],[m30,5],[oled,5],[mpu,5]].forEach(([o,n])=>{for(let i=0;i<n;i++){const a=o.position.clone(),b=new THREE.Vector3((Math.random()-.5)*4.2,.12,(Math.random()-.5)*1.3),m=a.clone().lerp(b,.5);m.y=.5+Math.random()*.9;tb(pg,[a,m,b],cols[(Math.random()*8)|0],.018)}});
+const LB=[['ESP32',esp,.5],['0.96" OLED',oled,.5],['MAX30102',m30,.5],['AD8232 ECG',ecgb,.5],['MPU6050',mpu,.5],['DS18B20 probe',probe,.6]].map(([n,o,y])=>{const e=document.createElement('span');e.className='lab';e.textContent=n;$('pw').appendChild(e);return[e,o,y]});
+let pvis=false,drag=false,yaw=.5,lx=0,lw=0;
+new IntersectionObserver(e=>{pvis=e[0].isIntersecting}).observe(pc);
+pc.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;pc.setPointerCapture(e.pointerId)});addEventListener('pointerup',()=>{drag=false});
+pc.addEventListener('pointermove',e=>{if(drag){yaw+=(e.clientX-lx)*.008;lx=e.clientX}});
+function prender(){const w=pc.clientWidth,h=pc.clientHeight;if(lw!==w){lw=w;PR.setSize(w,h,false);pcam.aspect=w/h;pcam.updateProjectionMatrix()}
+ if(!drag)yaw+=.003;pg.rotation.y=yaw;pcam.position.set(0,6.5,10.5);pcam.lookAt(0,0,0);PR.render(ps,pcam);pg.updateMatrixWorld();
+ LB.forEach(([e,o,y])=>{const v=o.getWorldPosition(new THREE.Vector3());v.y+=y;v.project(pcam);e.style.left=(v.x*.5+.5)*w+'px';e.style.top=(-v.y*.5+.5)*h+'px'})}
+function pts(n,col,sz,r0,r1){const p=new Float32Array(n*3);for(let i=0;i<n;i++){const r=r0+Math.random()*(r1-r0),a=Math.random()*6.283,b=Math.acos(2*Math.random()-1);p[i*3]=r*Math.sin(b)*Math.cos(a);p[i*3+1]=r*Math.sin(b)*Math.sin(a);p[i*3+2]=r*Math.cos(b)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));const o=new THREE.Points(g,new THREE.PointsMaterial({color:col,size:sz,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false}));sc.add(o);return o}
+const P1=pts(1600,0x22f0ff,.045,4,16),P2=pts(500,0x3dffa0,.07,3.5,10);
+let mx=0,my=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
+function size(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}size();addEventListener('resize',size);
+function loop(t){t*=.001;const s=Math.min(scrollY/innerHeight,1),wide=innerWidth>900,beat=(t*bpm/60)%1,k=Math.exp(-beat*7)*.12+Math.exp(-Math.abs(beat-.18)*30)*.05;
+ const sc0=1.05-.2*s;heart.scale.setScalar(sc0);
+ heart.position.x+=((wide?2.1-s*.6:0)-heart.position.x)*.06;heart.position.y=Math.sin(t)*.15-s*.8;
+ heart.rotation.y=-.45+Math.sin(t*.5)*.35+mx*.7;heart.rotation.x=.12+my*.3;
+ const xe=Math.min(scrollY/innerHeight*1.3,1);XP.forEach(([o,x,y,z,p])=>o.position.set(p.x+x*xe,p.y+y*xe,p.z+z*xe));bodyM.opacity=1-.65*xe;screenUpdate(t);ledm.emissiveIntensity=.6+k*6;ringm.emissiveIntensity=.6+k*5;
+ P1.rotation.y=t*.03+scrollY*.0004;P1.rotation.x=scrollY*.0002;P2.rotation.y=-t*.05;
+ cam.position.z=7+s*1.5;cam.position.x=mx*.6;cam.lookAt(0,0,0);R.render(sc,cam);if(pvis)prender();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+
+/* 3D tilt on cards */
+document.querySelectorAll('.tilt').forEach(c=>{c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.style.transform=`perspective(700px) rotateY(${x*14}deg) rotateX(${-y*14}deg) translateZ(10px)`});c.addEventListener('pointerleave',()=>c.style.transform='')});
+
+/* language */
+const N0=$('enote').textContent;
+const D={'Live':['लाइव','लाइव्ह'],'History':['इतिहास','इतिहास'],'How it works':['यह कैसे काम करता है','हे कसे काम करते'],'Prototype':['प्रोटोटाइप','प्रोटोटाइप'],'Hardware':['हार्डवेयर','हार्डवेअर'],
+'Your heartbeat, streamed live from an ESP32 to the cloud.':['आपकी धड़कन, ESP32 से क्लाउड तक लाइव।','तुमचे हृदयाचे ठोके, ESP32 कडून क्लाउडपर्यंत लाइव्ह.'],
+'beats per minute, right now':['धड़कन प्रति मिनट, अभी','ठोके प्रति मिनिट, आत्ता'],'Open live dashboard':['लाइव डैशबोर्ड खोलें','लाइव्ह डॅशबोर्ड उघडा'],'See how it works':['देखें यह कैसे काम करता है','हे कसे काम करते ते पहा'],
+'Live dashboard':['लाइव डैशबोर्ड','लाइव्ह डॅशबोर्ड'],
+'Heart rate, SpO₂, and temperature arrive from the ESP32 through ThingSpeak and refresh every 15 seconds.':['हृदय गति, SpO₂ और तापमान ESP32 से ThingSpeak के ज़रिए आते हैं और हर 15 सेकंड में अपडेट होते हैं।','हृदय गती, SpO₂ आणि तापमान ESP32 कडून ThingSpeak मार्फत येतात आणि दर 15 सेकंदांनी अपडेट होतात.'],
+'Demo mode: off':['डेमो मोड: बंद','डेमो मोड: बंद'],'Demo mode: on':['डेमो मोड: चालू','डेमो मोड: चालू'],'Test alert':['अलर्ट टेस्ट','अलर्ट चाचणी'],
+'Simulate fever':['बुखार दिखाएँ','ताप दाखवा'],'Low oxygen':['कम ऑक्सीजन','कमी ऑक्सिजन'],'Fast heartbeat':['तेज़ धड़कन','वेगवान ठोके'],
+'Heart rate':['हृदय गति','हृदय गती'],'Blood oxygen (SpO₂)':['रक्त ऑक्सीजन (SpO₂)','रक्तातील ऑक्सिजन (SpO₂)'],'Body temperature':['शरीर का तापमान','शरीराचे तापमान'],'Health score':['स्वास्थ्य स्कोर','आरोग्य स्कोअर'],
+'ECG monitor':['ECG मॉनिटर','ECG मॉनिटर'],'Alert limits':['अलर्ट सीमाएँ','अलर्ट मर्यादा'],'Alert history':['अलर्ट इतिहास','अलर्ट इतिहास'],
+'Heart rate above (bpm)':['हृदय गति इससे ऊपर (bpm)','हृदय गती याहून जास्त (bpm)'],'Heart rate below (bpm)':['हृदय गति इससे नीचे (bpm)','हृदय गती याहून कमी (bpm)'],'SpO₂ below (%)':['SpO₂ इससे नीचे (%)','SpO₂ याहून कमी (%)'],'Temperature above (°C)':['तापमान इससे ऊपर (°C)','तापमान याहून जास्त (°C)'],
+'Limits are saved in this browser.':['सीमाएँ इस ब्राउज़र में सहेजी जाती हैं।','मर्यादा या ब्राउझरमध्ये जतन केल्या जातात.'],
+'No alerts yet. Everything looks normal.':['अभी कोई अलर्ट नहीं। सब सामान्य है।','अजून कोणताही अलर्ट नाही. सर्व काही सामान्य आहे.'],
+'Live ECG streaming from the sensor.':['सेंसर से लाइव ECG स्ट्रीम हो रहा है।','सेन्सरवरून लाइव्ह ECG स्ट्रीम होत आहे.'],
+'History and report':['इतिहास और रिपोर्ट','इतिहास आणि अहवाल'],'24 hours':['24 घंटे','24 तास'],'7 days':['7 दिन','7 दिवस'],'Download report':['रिपोर्ट डाउनलोड करें','अहवाल डाउनलोड करा'],
+'Averages from your ThingSpeak channel, with the lowest, highest, and average values.':['आपके ThingSpeak चैनल के औसत, साथ में सबसे कम, सबसे ज़्यादा और औसत मान।','तुमच्या ThingSpeak चॅनेलची सरासरी, तसेच सर्वात कमी, सर्वात जास्त आणि सरासरी मूल्ये.'],
+'Lowest':['न्यूनतम','किमान'],'Highest':['अधिकतम','कमाल'],'Average':['औसत','सरासरी'],'No data for this range yet.':['इस अवधि का डेटा अभी नहीं है।','या कालावधीसाठी अजून डेटा नाही.'],
+'Four sensors feed one ESP32. It sends each reading over Wi-Fi to the cloud, and this page reads it back in real time.':['चार सेंसर एक ESP32 को डेटा देते हैं। वह हर रीडिंग Wi-Fi से क्लाउड भेजता है और यह पेज उसे रीयल-टाइम में पढ़ता है।','चार सेन्सर एका ESP32 ला डेटा देतात. तो प्रत्येक रीडिंग Wi-Fi ने क्लाउडला पाठवतो आणि हे पेज ती रीअल-टाइममध्ये वाचते.'],
+'The real prototype, in 3D':['असली प्रोटोटाइप, 3D में','खरा प्रोटोटाइप, 3D मध्ये'],
+'A 3D model of our breadboard build. Drag to rotate it. The small OLED shows the same live readings as the dashboard.':['हमारे ब्रेडबोर्ड बिल्ड का 3D मॉडल। घुमाने के लिए खींचें। छोटा OLED डैशबोर्ड जैसी ही लाइव रीडिंग दिखाता है।','आमच्या ब्रेडबोर्ड बिल्डचे 3D मॉडेल. फिरवण्यासाठी ड्रॅग करा. छोटा OLED डॅशबोर्डसारख्याच लाइव्ह रीडिंग दाखवतो.'],
+'The hardware':['हार्डवेयर','हार्डवेअर'],'Everything runs on a 3.3 V breadboard build, powered over USB.':['सब कुछ 3.3 V ब्रेडबोर्ड बिल्ड पर चलता है, USB से पावर।','सर्व काही 3.3 V ब्रेडबोर्ड बिल्डवर चालते, USB वरून पॉवर.'],
+'Scan to open on your phone':['फ़ोन पर खोलने के लिए स्कैन करें','फोनवर उघडण्यासाठी स्कॅन करा'],
+'PULSE is a student engineering project for monitoring and education. It is not a certified medical device and must not replace professional medical advice.':['PULSE निगरानी और शिक्षा के लिए एक छात्र इंजीनियरिंग प्रोजेक्ट है। यह प्रमाणित चिकित्सा उपकरण नहीं है और पेशेवर चिकित्सा सलाह का विकल्प नहीं है।','PULSE हा देखरेख आणि शिक्षणासाठी विद्यार्थ्यांचा अभियांत्रिकी प्रकल्प आहे. हे प्रमाणित वैद्यकीय उपकरण नाही आणि व्यावसायिक वैद्यकीय सल्ल्याला पर्याय नाही.']};
+D[N0]=['यह ट्रेस आपके ब्राउज़र में बनता है और लाइव हृदय गति से जुड़ा है, क्योंकि ThingSpeak कच्चे ECG के लिए बहुत धीमा है।','हा ट्रेस तुमच्या ब्राउझरमध्ये तयार होतो आणि लाइव्ह हृदय गतीशी जोडलेला आहे, कारण ThingSpeak कच्च्या ECG साठी खूप संथ आहे.'];
+let LG='en';try{LG=localStorage.getItem('pulseLang')||'en'}catch(e){}
+const T=s=>(LG!=='en'&&D[s]&&D[s][LG==='hi'?0:1])||s;
+function setT(e,k){e.textContent=T(k);e.firstChild._o=k}
+function applyLang(){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const p=n.parentNode.tagName;if(p=='SCRIPT'||p=='STYLE')continue;if(n._o===undefined){const t=n.nodeValue.trim();if(!D[t])continue;n._o=t}n.nodeValue=T(n._o)}document.documentElement.lang=LG}
+$('lang').value=LG;applyLang();$('lang').onchange=e=>{LG=e.target.value;try{localStorage.setItem('pulseLang',LG)}catch(x){}applyLang();drawH()};
+
+/* demo scenarios */
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{demo=true;scn=b.dataset.s;scnT=Date.now()+25000;seen.clear();hist={hr:[],sp:[],t:[]};last=0;setT($('demoBtn'),'Demo mode: on');poll()});
+
+/* history and PDF report */
+let HD=1,HF=null,HS=[];
+async function loadH(d){HD=d;$('h1').classList.toggle('on',d==1);$('h7').classList.toggle('on',d==7);try{const j=await(await fetch('https://api.thingspeak.com/channels/'+CH+'/feeds.json?days='+d+'&average='+(d==1?10:60))).json();HF=j.feeds||[]}catch(e){HF=[]}drawH()}
+function drawH(){if(!HF)return;const c=$('hc'),x=c.getContext('2d');c.width=c.clientWidth;c.height=c.clientHeight;x.fillStyle='#02080d';x.fillRect(0,0,c.width,c.height);HS=[];let h='';
+ [['field1','#ff3d6e','Heart rate','bpm',0],['field2','#22f0ff','Blood oxygen (SpO₂)','%',0],['field3','#3dffa0','Body temperature','°C',1]].forEach(([k,col,n,u,dp],i)=>{
+  const a=HF.map(f=>num(f[k])).filter(v=>!isNaN(v)),y0=i*c.height/3,ph=c.height/3;x.fillStyle=col;x.font='13px sans-serif';x.fillText(T(n),10,y0+18);
+  if(a.length>1){const mn=Math.min(...a),mx=Math.max(...a),r=mx-mn||1,av=a.reduce((q,v)=>q+v,0)/a.length;x.beginPath();a.forEach((v,j)=>{const px=10+j/(a.length-1)*(c.width-20),py=y0+ph-10-(v-mn)/r*(ph-34);j?x.lineTo(px,py):x.moveTo(px,py)});x.strokeStyle=col;x.lineWidth=2;x.stroke();
+   h+='<div class="card"><label>'+T(n)+'</label><div>'+T('Lowest')+' '+mn.toFixed(dp)+' '+u+'</div><div>'+T('Highest')+' '+mx.toFixed(dp)+' '+u+'</div><div>'+T('Average')+' '+av.toFixed(dp)+' '+u+'</div></div>';
+   HS.push(n.replace('₂','2')+': lowest '+mn.toFixed(dp)+', highest '+mx.toFixed(dp)+', average '+av.toFixed(dp)+' '+u)}});
+ $('hs').innerHTML=h||'<p class="note">'+T('No data for this range yet.')+'</p>'}
+$('h1').onclick=()=>loadH(1);$('h7').onclick=()=>loadH(7);loadH(1);addEventListener('resize',drawH);
+$('pdfBtn').onclick=()=>{const J=window.jspdf;if(!J)return;const d=new J.jsPDF();d.setFontSize(18);d.text('PULSE Health Report',14,20);d.setFontSize(11);d.text('Generated '+new Date().toLocaleString()+', range: '+(HD==1?'last 24 hours':'last 7 days'),14,30);HS.forEach((q,i)=>d.text(q,14,46+i*9));try{d.addImage($('hc').toDataURL('image/png'),'PNG',14,80,180,80)}catch(e){}d.setFontSize(9);d.text('For monitoring and education only. Not a certified medical device.',14,285);d.save('pulse-report.pdf')};
+
+/* real ECG over WebSocket (works when served by server.js) */
+function conn(){try{const w=new WebSocket((location.protocol=='https:'?'wss://':'ws://')+location.host+'/ws');w.onmessage=m=>{try{const j=JSON.parse(m.data);if(j.ecg){rq.push(...j.ecg);if(rq.length>400)rq.splice(0,rq.length-150);rtOn=Date.now()}}catch(e){}};w.onclose=()=>setTimeout(conn,15000)}catch(e){}}
+if(location.protocol.startsWith('http'))conn();
+
+/* heartbeat sound, preloader, QR, PWA */
+$('snd').onclick=()=>{snd=!snd;$('snd').textContent=snd?'🔊':'🔇'};let snd=false;
+function thump(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();[0,.18].forEach((d,i)=>{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+d;o.frequency.value=i?55:70;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.15);o.start(t);o.stop(t+.16)})}catch(e){}}
+(function hb(){if(snd&&online)thump();setTimeout(hb,60000/Math.max(bpm,40))})();
+addEventListener('load',()=>setTimeout(()=>{$('pre').style.opacity=0;setTimeout(()=>$('pre').remove(),900)},900));
+try{if(location.protocol.startsWith('http'))new QRCode($('qr'),{text:location.href,width:96,height:96})}catch(e){}
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script>
+</body></html>
